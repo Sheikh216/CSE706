@@ -4,7 +4,7 @@
 #include <time.h>
 #include "aes.h"
 #include <stdlib.h>
-#include <cpu_utilization.c>
+
 
 #define BLOCK_SIZE 16
 
@@ -32,6 +32,37 @@ static unsigned char round_key[16] = {
     0x2b, 0x7e, 0x15, 0x16, 0x28, 0xae, 0xd2, 0xa6,
     0xab, 0xf7, 0x15, 0x88, 0x09, 0xcf, 0x4f, 0x3c
 };
+
+#include <stdio.h>
+
+
+void get_cpu_times(unsigned long long *total, unsigned long long *idle) {
+    FILE *fp = fopen("/proc/stat", "r");
+    if (!fp) return;
+
+    char label[5];
+    unsigned long long user, nice, system, idle_time;
+    unsigned long long iowait, irq, softirq, steal;
+
+    fscanf(fp, "%s %llu %llu %llu %llu %llu %llu %llu %llu",
+           label, &user, &nice, &system, &idle_time,
+           &iowait, &irq, &softirq, &steal);
+
+    fclose(fp);
+
+    *idle = idle_time + iowait;
+    *total = user + nice + system + idle_time +
+             iowait + irq + softirq + steal;
+}
+
+double calculate_cpu_usage(unsigned long long t1, unsigned long long i1,
+                           unsigned long long t2, unsigned long long i2) {
+
+    double total_diff = (double)(t2 - t1);
+    double idle_diff  = (double)(i2 - i1);
+
+    return 100.0 * (1.0 - idle_diff / total_diff);
+}
 
 // ── Encrypt one block ───────────────────────────────────────────────────────
 void encrypt_block(unsigned char *input, unsigned char *output) {
@@ -153,7 +184,7 @@ void run_aes(int num_threads) {
     printf("Total bytes encrypted: %d\n", total_bytes);
     printf("Number of threads: %d\n", num_threads);
     printf("Execution Time (Parallel): %f seconds\n", time_taken);
-    printf("CPU Utilization: %.2f%%\n", cpu_usage);
+    
     
     // Print first block as sample
     printf("\nFirst block plaintext (hex):  ");
